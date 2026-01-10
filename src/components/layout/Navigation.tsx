@@ -4,6 +4,7 @@ import {
   Home,
   Tv,
   Film,
+  MonitorPlay,
   History,
   Settings,
   Search,
@@ -16,6 +17,7 @@ const navItems = [
   { icon: Home, label: "Home", href: "/" },
   { icon: Tv, label: "Live TV", href: "/live" },
   { icon: Film, label: "Movies", href: "/movies" },
+  { icon: MonitorPlay, label: "Series", href: "/series" },
   { icon: History, label: "Recents", href: "/recents" },
   { icon: Search, label: "Search", href: "/search" },
 ];
@@ -103,7 +105,7 @@ export function BottomNav() {
 
   return (
     <nav className="fixed bottom-0 left-0 z-50 w-full bg-card/80 backdrop-blur-lg border-t safe-bottom">
-      <div className="grid h-16 grid-cols-5">
+      <div className="grid h-16 grid-cols-6">
         {navItems.map((item) => {
           const isActive = location.pathname === item.href;
           return (

@@ -6,7 +6,11 @@ import { Layout } from "./components/layout/Layout";
 import Home from "./pages/Home";
 import LiveTV from "./pages/LiveTV";
 import Movies from "./pages/Movies";
+import Series from "./pages/Series";
+import ContentDetails from "./pages/ContentDetails";
 import AddPlaylist from "./pages/AddPlaylist";
+import Settings from "./pages/Settings";
+import { IptvProvider } from "./context/IptvContext";
 
 // Placeholder components for other routes to ensure the template is functional
 const Placeholder = ({ title }: { title: string }) => (
@@ -24,25 +28,29 @@ if (container) {
   const root = createRoot(container);
   root.render(
     <React.StrictMode>
-      <HashRouter>
-        <Routes>
-          <Route path="/" element={<Layout />}>
-            <Route index element={<Home />} />
-            <Route path="live" element={<LiveTV />} />
-            <Route path="movies" element={<Movies />} />
-            <Route
-              path="recents"
-              element={<Placeholder title="Recently Viewed" />}
-            />
-            <Route
-              path="search"
-              element={<Placeholder title="Search Content" />}
-            />
-            <Route path="add-playlist" element={<AddPlaylist />} />
-            <Route path="settings" element={<Placeholder title="Settings" />} />
-          </Route>
-        </Routes>
-      </HashRouter>
+      <IptvProvider>
+        <HashRouter>
+          <Routes>
+            <Route path="/" element={<Layout />}>
+              <Route index element={<Home />} />
+              <Route path="live" element={<LiveTV />} />
+              <Route path="movies" element={<Movies />} />
+              <Route path="series" element={<Series />} />
+              <Route path="details/:type/:id" element={<ContentDetails />} />
+              <Route
+                path="recents"
+                element={<Placeholder title="Recently Viewed" />}
+              />
+              <Route
+                path="search"
+                element={<Placeholder title="Search Content" />}
+              />
+              <Route path="add-playlist" element={<AddPlaylist />} />
+              <Route path="settings" element={<Settings />} />
+            </Route>
+          </Routes>
+        </HashRouter>
+      </IptvProvider>
     </React.StrictMode>,
   );
 }
