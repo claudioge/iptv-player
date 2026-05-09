@@ -12,10 +12,12 @@ import {
   Loader2,
   Database,
   Info,
+  LogIn,
 } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { useIptv } from "../context/IptvContext";
+import { ContentGrid } from "../components/ContentGrid";
 
 /**
  * Home Page
@@ -46,6 +48,33 @@ export default function Home() {
   const handleDetails = (type: "movie" | "series", id: string | number) => {
     navigate(`/details/${type}/${id}`);
   };
+
+  const filteredMovies = React.useMemo(
+    () =>
+      movies.filter((movie) =>
+        movie.name.toLowerCase().includes(searchQuery.toLowerCase()),
+      ),
+    [movies, searchQuery],
+  );
+  const filteredSeries = React.useMemo(
+    () =>
+      series.filter((series) =>
+        series.name.toLowerCase().includes(searchQuery.toLowerCase()),
+      ),
+    [series, searchQuery],
+  );
+  const filteredChannels = React.useMemo(
+    () =>
+      liveStreams.filter((channel) =>
+        channel.name.toLowerCase().includes(searchQuery.toLowerCase()),
+      ),
+    [liveStreams, searchQuery],
+  );
+
+  const searchResults = React.useMemo(
+    () => [...filteredMovies, ...filteredSeries, ...filteredChannels],
+    [filteredMovies, filteredSeries, filteredChannels],
+  );
 
   if (!currentPlaylist && !loading) {
     return (
@@ -129,62 +158,77 @@ export default function Home() {
         <div className="absolute top-0 right-0 -mr-20 -mt-20 w-[500px] h-[500px] bg-primary/5 rounded-full blur-[120px] pointer-events-none animate-pulse" />
       </section>
 
-      {/* Quick Stats / Library Grid */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        {[
-          {
-            label: "Live TV",
-            icon: Tv,
-            color: "text-blue-400",
-            bg: "bg-blue-400/10",
-            count: `${liveStreams.length.toLocaleString()} Channels`,
-            link: "/live",
-          },
-          {
-            label: "Movies",
-            icon: Film,
-            color: "text-purple-400",
-            bg: "bg-purple-400/10",
-            count: `${movies.length.toLocaleString()} Titles`,
-            link: "/movies",
-          },
-          {
-            label: "TV Series",
-            icon: MonitorPlay,
-            color: "text-emerald-400",
-            bg: "bg-emerald-400/10",
-            count: `${series.length.toLocaleString()} Series`,
-            link: "/series",
-          },
-          {
-            label: "Recently Added",
-            icon: History,
-            color: "text-orange-400",
-            bg: "bg-orange-400/10",
-            count: "Check latest content",
-            link: "/recents",
-          },
-        ].map((item) => (
-          <Link
-            key={item.label}
-            to={item.link}
-            className="group p-6 rounded-3xl bg-secondary/20 border border-white/5 hover:border-primary/40 hover:bg-secondary/30 transition-all duration-300 shadow-sm"
-          >
-            <div
-              className={`w-14 h-14 rounded-2xl ${item.bg} flex items-center justify-center mb-6 group-hover:scale-110 transition-transform duration-500 shadow-inner`}
+      {searchQuery ? (
+        <div className="flex flex-col h-[calc(100vh-8rem)] gap-8 animate-in fade-in duration-300">
+          <ContentGrid
+            filteredItems={searchResults}
+            title="Search Results"
+            loading={loading}
+            error={null}
+            icon={<div className="w-12 h-12 text-muted-foreground/20 mb-4" />}
+            handleDetails={(item: any) => {
+              // Handle search result click - could setPlayingItem or navigate to details
+              console.log('Search item clicked:', item);
+            }}
+          />
+        </div>
+      ) : (
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          {[
+            {
+              label: "Live TV",
+              icon: Tv,
+              color: "text-blue-400",
+              bg: "bg-blue-400/10",
+              count: `${liveStreams.length.toLocaleString()} Channels`,
+              link: "/live",
+            },
+            {
+              label: "Movies",
+              icon: Film,
+              color: "text-purple-400",
+              bg: "bg-purple-400/10",
+              count: `${movies.length.toLocaleString()} Titles`,
+              link: "/movies",
+            },
+            {
+              label: "TV Series",
+              icon: MonitorPlay,
+              color: "text-emerald-400",
+              bg: "bg-emerald-400/10",
+              count: `${series.length.toLocaleString()} Series`,
+              link: "/series",
+            },
+            {
+              label: "Recently Added",
+              icon: History,
+              color: "text-orange-400",
+              bg: "bg-orange-400/10",
+              count: "Check latest content",
+              link: "/recents",
+            },
+          ].map((item) => (
+            <Link
+              key={item.label}
+              to={item.link}
+              className="group p-6 rounded-3xl bg-secondary/20 border border-white/5 hover:border-primary/40 hover:bg-secondary/30 transition-all duration-300 shadow-sm"
             >
-              <item.icon className={`w-7 h-7 ${item.color}`} />
-            </div>
-            <h3 className="font-bold text-xl mb-1">{item.label}</h3>
-            <p className="text-sm text-muted-foreground font-medium opacity-70 group-hover:opacity-100 transition-opacity">
-              {loading ? "Counting..." : item.count}
-            </p>
-          </Link>
-        ))}
-      </section>
+              <div
+                className={`w-14 h-14 rounded-2xl ${item.bg} flex items-center justify-center mb-6 group-hover:scale-110 transition-transform duration-500 shadow-inner`}
+              >
+                <item.icon className={`w-7 h-7 ${item.color}`} />
+              </div>
+              <h3 className="font-bold text-xl mb-1">{item.label}</h3>
+              <p className="text-sm text-muted-foreground font-medium opacity-70 group-hover:opacity-100 transition-opacity">
+                {loading ? "Counting..." : item.count}
+              </p>
+            </Link>
+          ))}
+        </section>
+      )}
 
       {/* Featured Movies Section */}
-      {movies.length > 0 && (
+      {movies.length > 0 && !searchQuery.length && (
         <section className="space-y-6">
           <div className="flex items-center justify-between px-2">
             <h2 className="text-2xl font-bold tracking-tight flex items-center gap-3">
@@ -241,7 +285,7 @@ export default function Home() {
       )}
 
       {/* Discover Live Channels */}
-      {liveStreams.length > 0 && (
+      {liveStreams.length > 0 && !searchQuery.length && (
         <section className="space-y-6">
           <div className="flex items-center justify-between px-2">
             <h2 className="text-2xl font-bold tracking-tight flex items-center gap-3">

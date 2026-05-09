@@ -23,9 +23,7 @@ interface VideoPlayerProps {
 }
 
 /**
- * Enhanced VideoPlayer Component
- * Supports Adaptive HLS streaming (hls.js) and direct Progressive Download (MP4/MKV).
- * Optimized for IPTV streams which often use .ts or .m3u8 containers.
+ * Simple VideoPlayer - reverted to working approach
  */
 export function VideoPlayer({ item, onClose }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -61,14 +59,49 @@ export function VideoPlayer({ item, onClose }: VideoPlayerProps) {
     setProgress(0);
     setDuration(0);
 
-    const streamUrl = item.stream_url;
+    let streamUrl = item.stream_url;
+    let fallbackUrl: string | null = null;
+    
+    console.log("🎬 VideoPlayer: Starting playback for:", {
+      name: item.name,
+      id: item.id,
+      category_id: item.category_id,
+      original_url: item.stream_url,
+      fallback_url: (item as any).stream_url_m3u8,
+    });
+    
+    // Early validation for empty URLs
+    if (!item.stream_url || item.stream_url.trim() === '') {
+      console.error("❌ Empty stream URL detected!");
+      
+      if ((item as any).stream_url_m3u8) {
+        console.log("🔄 Using fallback m3u8 URL:", (item as any).stream_url_m3u8);
+        streamUrl = (item as any).stream_url_m3u8;
+      } else {
+        setError("No valid stream URL available for this episode. Please try refreshing content.");
+        setIsLoading(false);
+        return;
+      }
+    }
+
+    // Setup fallback URLs
+    if ((item as any).stream_url_m3u8 && (
+      streamUrl.includes("/live/") || 
+      streamUrl.includes("action=get_live_streams")
+    )) {
+      console.log("📺 Live stream detected, using m3u8 fallback");
+      streamUrl = (item as any).stream_url_m3u8;
+    }
+    
+    if ((item as any).stream_url_m3u8 && streamUrl.includes("/series/")) {
+      fallbackUrl = (item as any).stream_url_m3u8;
+      console.log("🎭 Series episode detected, fallback URL prepared");
+    }
+
     const isM3U8 = streamUrl.toLowerCase().includes(".m3u8");
     const isTS = streamUrl.toLowerCase().includes(".ts");
-    const isLive =
-      streamUrl.includes("action=get_live_streams") ||
-      streamUrl.includes("/live/");
-    const isVOD =
-      streamUrl.includes("/movie/") || streamUrl.includes("/series/");
+    const isLive = streamUrl.includes("action=get_live_streams") || streamUrl.includes("/live/");
+    const isVOD = streamUrl.includes("/movie/") || streamUrl.includes("/series/");
 
     // Clean up previous instance
     if (hlsRef.current) {
@@ -76,84 +109,131 @@ export function VideoPlayer({ item, onClose }: VideoPlayerProps) {
       hlsRef.current = null;
     }
 
-    const startNativePlayback = () => {
+    const startNativePlayback = (url?: string) => {
+      const playbackUrl = url || streamUrl;
+      console.log("🎬 Starting native playback:", {
+        url: playbackUrl,
+        is_m3u8: playbackUrl.includes(".m3u8"),
+        is_ts: playbackUrl.includes(".ts"),
+        video_canPlayType_m3u8: video.canPlayType("application/vnd.apple.mpegurl"),
+        video_canPlayType_mp4: video.canPlayType("video/mp4"),
+      });
+      
       if (!video) return;
-      video.src = streamUrl;
+      
+      // Set video to allow redirects and cross-origin
+      video.crossOrigin = "anonymous";
+      video.playsInline = true;
+      
+      video.src = playbackUrl;
       video.load();
 
       const onCanPlay = () => {
-        video.play().catch(() => setIsPlaying(false));
+        console.log("✅ Video can play:", playbackUrl);
+        video.play().catch((err) => {
+          console.error("❌ Native play failed:", err);
+          setIsPlaying(false);
+        });
         setIsLoading(false);
         video.removeEventListener("canplay", onCanPlay);
+        video.removeEventListener("error", onError);
+      };
+
+      const onError = () => {
+        console.error("❌ Native video error:", {
+          url: playbackUrl,
+          video_error: video.error,
+          network_state: video.networkState,
+          ready_state: video.readyState,
+        });
+        
+        video.removeEventListener("canplay", onCanPlay);
+        video.removeEventListener("error", onError);
+        
+        if (video.error?.code === 4) {
+          console.log("❌ Format not supported");
+          setError(`Video format not supported by your browser. URL: ${playbackUrl}`);
+          setIsLoading(false);
+          return;
+        }
+        
+        // Try fallback for live streams
+        if (fallbackUrl && playbackUrl !== fallbackUrl) {
+          console.log("🔄 Live stream - trying m3u8 fallback");
+          setTimeout(() => startNativePlayback(fallbackUrl), 2000);
+          return;
+        }
+        
+        // Special handling for series 551 errors
+        if (playbackUrl.includes('/series/') && video.error?.message?.includes('551')) {
+          console.log("❌ Series 551 error");
+          setError("Series stream unavailable (551 error). This episode may be restricted or temporarily unavailable. Try refreshing content or selecting a different episode.");
+          setIsLoading(false);
+          return;
+        }
+        
+        console.log("❌ All playback attempts failed");
+        setError(`Unable to play video. URL: ${playbackUrl}`);
+        setIsLoading(false);
       };
 
       video.addEventListener("canplay", onCanPlay);
-      video.addEventListener("error", () => {
-        if (!error) {
-          setError(
-            "The video format is not supported by your browser. This often happens with H.265/HEVC content on systems without hardware decoding support.",
-          );
-        }
-        setIsLoading(false);
-      });
+      video.addEventListener("error", onError);
     };
 
-    // Use HLS.js for manifests or live streams (even if they end in .ts, hls.js can handle them if they are HLS)
-    // For VOD .ts files, we also try HLS.js because most browsers don't support MPEG-TS natively.
-    if ((isM3U8 || isTS || isLive) && Hls.isSupported()) {
+    // HLS.js approach
+    if (Hls.isSupported() && (isM3U8 || (isLive && isTS))) {
+      console.log("🎬 Using HLS.js for:", isM3U8 ? "M3U8" : isLive ? "Live stream" : "VOD");
+      
       const hls = new Hls({
         enableWorker: true,
         lowLatencyMode: isLive,
-        backBufferLength: isVOD ? 300 : 90,
-        maxBufferLength: isVOD ? 120 : 30,
-        maxMaxBufferLength: isVOD ? 600 : 600,
-        manifestLoadingMaxRetry: 15,
-        levelLoadingMaxRetry: 15,
-        fragLoadingMaxRetry: 15,
+        backBufferLength: 90,
+        maxBufferLength: 600,
+        manifestLoadingMaxRetry: 3,
+        levelLoadingMaxRetry: 3,
+        fragLoadingTimeOut: 10000,
+        manifestLoadingTimeOut: 8000,
         startLevel: -1,
       });
 
       hls.attachMedia(video);
+      hlsRef.current = hls;
+
       hls.on(Hls.Events.MEDIA_ATTACHED, () => {
+        console.log("🎬 HLS attached, loading source:", streamUrl);
         hls.loadSource(streamUrl);
       });
 
       hlsRef.current = hls;
 
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        video.play().catch(() => setIsPlaying(false));
+        console.log("✅ HLS manifest parsed successfully");
+        video.play().catch((err) => {
+          console.error("❌ HLS play failed:", err);
+          setIsPlaying(false);
+        });
         setIsLoading(false);
       });
 
       hls.on(Hls.Events.ERROR, (_, data) => {
+        console.error("🚨 HLS Error:", {
+          type: data.type,
+          details: data.details,
+          fatal: data.fatal,
+          response: data.response,
+          url: data.url,
+        });
+        
         if (data.fatal) {
-          switch (data.type) {
-            case Hls.ErrorTypes.NETWORK_ERROR:
-              hls.startLoad();
-              break;
-            case Hls.ErrorTypes.MEDIA_ERROR:
-              hls.recoverMediaError();
-              break;
-            default:
-              console.error("Fatal HLS error, trying native fallback:", data);
-              hls.destroy();
-              hlsRef.current = null;
-              startNativePlayback();
-              break;
-          }
+          console.log("🔄 HLS failed, falling back to native");
+          hls.destroy();
+          hlsRef.current = null;
+          startNativePlayback();
         }
       });
-    } else if (
-      video.canPlayType("application/vnd.apple.mpegurl") &&
-      (isM3U8 || isLive)
-    ) {
-      // Native HLS (Safari/iOS)
-      video.src = streamUrl;
-      video.addEventListener("loadedmetadata", () => {
-        video.play().catch(() => setIsPlaying(false));
-        setIsLoading(false);
-      });
     } else {
+      console.log("🎬 Using native progressive download playback");
       startNativePlayback();
     }
 
@@ -166,10 +246,14 @@ export function VideoPlayer({ item, onClose }: VideoPlayerProps) {
 
     video.addEventListener("timeupdate", updateProgress);
     video.addEventListener("playing", () => {
+      console.log("✅ Video started playing");
       setIsPlaying(true);
       setIsLoading(false);
     });
-    video.addEventListener("waiting", () => setIsLoading(true));
+    video.addEventListener("waiting", () => {
+      console.log("⏳ Video buffering");
+      setIsLoading(true);
+    });
 
     return () => {
       if (hlsRef.current) hlsRef.current.destroy();
@@ -188,8 +272,7 @@ export function VideoPlayer({ item, onClose }: VideoPlayerProps) {
 
   const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (videoRef.current && videoRef.current.duration) {
-      const time =
-        (parseFloat(e.target.value) / 100) * videoRef.current.duration;
+      const time = (parseFloat(e.target.value) / 100) * videoRef.current.duration;
       videoRef.current.currentTime = time;
     }
   };

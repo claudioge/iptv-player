@@ -247,20 +247,49 @@ export default function ContentDetails() {
               <div
                 key={episode.id}
                 onClick={() => {
-                  const creds = currentPlaylist?.creds || seriesInfo?.creds;
-                  if (!creds) return;
-                  const { baseUrl, username, password } = creds;
+                  if (!seriesInfo || !seriesInfo.creds) return;
+                  const { baseUrl, username, password } = seriesInfo.creds;
 
-                  // Construct stream URL for the episode
-                  // We use .ts to force server-side remuxing to H.264, fixing audio-only issues.
-                  // If you still get a 551 error, the server may not support .ts for series episodes.
-                  const streamUrl = `${baseUrl}/series/${username}/${password}/${episode.id}.ts`;
+                  // Enhanced stream URL construction with multiple patterns
+                  const container =
+                    episode.container || episode.info?.container || "ts";
+                  const streamUrl = `${baseUrl}/series/${username}/${password}/${episode.id}.${container}`;
+
+                  // Create multiple fallback URLs for different patterns
+                  const fallbackUrls = [
+                    `${baseUrl}/series/${username}/${password}/${episode.id}.m3u8`, // HLS
+                    `${baseUrl}/series/${username}/${password}/${episode.id}.mp4`, // MP4
+                    `${baseUrl}/series/${username}/${password}/${episode.id}.mkv`, // MKV
+                    `${baseUrl}/series/${username}/${password}/${episode.id}`, // No extension
+                    `${baseUrl}/movie/${username}/${password}/${episode.id}.ts`, // Movie endpoint
+                    `${baseUrl}/stream/${username}/${password}/${episode.id}.ts`, // Stream endpoint
+                    `${baseUrl}/hls/${username}/${password}/${episode.id}.m3u8`, // HLS endpoint
+                  ];
+
+                  console.log("🎭 Enhanced series episode URL construction:", {
+                    episode_title: episode.title,
+                    episode_id: episode.id,
+                    container: container,
+                    primary_url: streamUrl,
+                    fallback_urls: fallbackUrls,
+                    episode_data: episode,
+                  });
+
+                  // Validate episode has required data before playing
+                  if (!episode.id) {
+                    console.error(
+                      "❌ Episode missing ID, cannot construct stream URL",
+                    );
+                    return;
+                  }
 
                   setPlayingItem({
                     ...episode,
                     id: `ep-${episode.id}`,
                     name: `S${activeSeason}E${episode.episode_num}: ${episode.title}`,
                     stream_url: streamUrl,
+                    stream_url_m3u8: fallbackUrls[0], // First fallback (m3u8)
+                    stream_url_alternatives: fallbackUrls, // All fallback options
                     logo: episode.info?.movie_image || item.logo,
                     category_id: `Season ${activeSeason}`,
                   });

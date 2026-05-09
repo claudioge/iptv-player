@@ -1,5 +1,5 @@
 import { ChevronRight, Info, Play, Star, Tv } from "lucide-react";
-import { IptvItem } from "../context/IptvContext";
+import { IptvItem, useIptv } from "../context/IptvContext";
 import { Button } from "./ui/button";
 
 export const Card = ({
@@ -11,6 +11,12 @@ export const Card = ({
   onClick: () => void;
   isChannel?: boolean;
 }) => {
+  const { setPlayingItem } = useIptv();
+
+  const handlePlay = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setPlayingItem(item);
+  };
   return (
     <div className="group space-y-3 cursor-pointer select-none active:scale-[0.98] transition-transform">
       <div
@@ -56,24 +62,37 @@ export const Card = ({
         </div>
         {isChannel ? (
           <div className="absolute inset-0 bg-primary/10 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center ">
-            <div className="w-12 h-12 rounded-full bg-primary flex items-center justify-center shadow-2xl scale-75 group-hover:scale-100 transition-all duration-100">
+            <button
+              onClick={handlePlay}
+              className="w-12 h-12 rounded-full bg-primary flex items-center justify-center shadow-2xl scale-75 group-hover:scale-100 transition-all duration-100 hover:bg-primary/90"
+              aria-label={`Play ${item.name}`}
+            >
               <Play className="w-6 h-6 fill-current text-primary-foreground ml-1" />
-            </div>
+            </button>
           </div>
         ) : (
           <div className="absolute inset-0 bg-gradient-to-t from-black via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-all duration-100 flex flex-col justify-end p-4 ">
             <div className="space-y-3 transform translate-y-6 group-hover:translate-y-0 transition-transform duration-100">
               <div className="flex gap-2">
+                {/* Only show Play button if item has a valid stream_url */}
+                {item.stream_url && item.stream_url.trim() !== '' && (
+                  <Button
+                    size="sm"
+                    className="flex-1 font-bold h-9 shadow-xl shadow-primary/20"
+                    onClick={handlePlay}
+                  >
+                    Play
+                  </Button>
+                )}
+                {/* If no stream_url, show only Info button */}
                 <Button
-                  size="sm"
-                  className="flex-1 font-bold h-9 shadow-xl shadow-primary/20"
-                >
-                  Details
-                </Button>
-                <Button
-                  size="icon"
+                  size={item.stream_url && item.stream_url.trim() !== '' ? "icon" : "sm"}
                   variant="secondary"
-                  className="h-9 w-9 backdrop-blur-md bg-white/10 border-white/10 hover:bg-white/20"
+                  className={`${item.stream_url && item.stream_url.trim() !== '' ? 'h-9 w-9' : 'flex-1 font-bold h-9'} backdrop-blur-md bg-white/10 border-white/10 hover:bg-white/20`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onClick();
+                  }}
                 >
                   <Info className="w-4 h-4" />
                 </Button>

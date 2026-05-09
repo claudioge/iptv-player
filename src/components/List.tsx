@@ -1,11 +1,10 @@
-import { Search, Filter, Loader2, AlertCircle, Film } from "lucide-react";
-import { VirtuosoGrid } from "react-virtuoso";
+import { Search, Filter } from "lucide-react";
 import { cn } from "../lib/utils";
-import { Card } from "./Card";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { IptvCategory, IptvItem } from "../context/IptvContext";
 import React from "react";
+import { ContentGrid } from "./ContentGrid";
 
 export const List = ({
   items,
@@ -43,7 +42,7 @@ export const List = ({
   }, [items, activeCategoryId, searchQuery]);
 
   return (
-    <div className="flex flex-col h-[calc(100vh-8rem)] gap-8 animate-in fade-in duration-500">
+    <div className="flex flex-col h-[calc(100vh-8rem)] gap-8 animate-in fade-in duration-300">
       {/* Header & Controls */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 shrink-0">
         <div>
@@ -108,48 +107,14 @@ export const List = ({
             ))}
           </div>
         </aside>
-        {/* Main Content Area - Virtualized Grid */}
-        <div className="flex-1 min-w-0 bg-secondary/5 rounded-[2.5rem] border border-white/5 overflow-hidden">
-          {loading ? (
-            <div className="flex flex-col items-center justify-center h-full text-muted-foreground space-y-4">
-              <Loader2 className="w-12 h-12 animate-spin text-primary" />
-              <p className="animate-pulse font-medium">
-                Building your movie theater...
-              </p>
-            </div>
-          ) : error ? (
-            <div className="flex flex-col items-center justify-center h-full text-center p-8">
-              <AlertCircle className="w-16 h-16 text-destructive/40 mb-4" />
-              <h3 className="text-xl font-bold mb-2">Library Sync Error</h3>
-              <p className="text-sm text-muted-foreground max-w-xs">{error}</p>
-            </div>
-          ) : filteredItems.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-full text-center p-8">
-              {icon}
-              <p className="text-xl font-medium">No {title} found</p>
-              <p className="text-sm text-muted-foreground">
-                Try a different search or category.
-              </p>
-            </div>
-          ) : (
-            <VirtuosoGrid
-              style={{ height: "100%" }}
-              totalCount={filteredItems.length}
-              listClassName="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 gap-6 p-6"
-              itemContent={(index) => {
-                const item = filteredItems[index];
-                return (
-                  <Card
-                    key={item.id}
-                    item={item}
-                    onClick={() => handleDetails(item)}
-                    isChannel={title === "Live TV"}
-                  />
-                );
-              }}
-            />
-          )}
-        </div>
+        <ContentGrid
+          filteredItems={filteredItems}
+          title={title}
+          icon={icon}
+          handleDetails={handleDetails}
+          loading={loading}
+          error={error}
+        />
       </div>
     </div>
   );

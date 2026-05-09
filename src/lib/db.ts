@@ -32,9 +32,9 @@ export class IptvDatabase extends Dexie {
   constructor() {
     super("IptvDatabase");
 
-    // Version 3: Full schema definition
-    // If you see "Object Store Not Found", incrementing this version forces a migration
-    this.version(3).stores({
+    // Version 5: Clear database to force rebuild with proper schema
+    // This ensures fallback URLs are stored correctly
+    this.version(5).stores({
       playlists: "id, name, type",
       liveStreams: "id, playlistId, category_id, name",
       liveCategories: "id, playlistId, name",

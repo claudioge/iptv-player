@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useCallback } from "react";
 import axios from "axios";
 import { parse } from "iptv-playlist-parser";
-import { db } from "../lib/db";
+import { db, DbIptvItem, DbIptvCategory } from "../lib/db";
 import { useLiveQuery } from "dexie-react-hooks";
 
 /**
@@ -35,6 +35,8 @@ export interface IptvItem {
   category_id: string | number;
   logo?: string;
   stream_url: string;
+  stream_url_m3u8?: string; // Fallback URL for live streams and series episodes
+  stream_url_alternatives?: string[]; // Multiple fallback URLs for series episodes
   rating?: string;
   year?: string;
 }
@@ -86,71 +88,49 @@ export function IptvProvider({ children }: { children: React.ReactNode }) {
 
   // Live Queries for content - only fetch if currentPlaylistId is set
   // This is highly performant as Dexie handles the observation
-  const liveCategories =
-    useLiveQuery(
-      () =>
-        currentPlaylistId
-          ? db.liveCategories
-              .where("playlistId")
-              .equals(currentPlaylistId)
-              .toArray()
-          : Promise.resolve([]),
-      [currentPlaylistId],
-    ) || [];
+  const liveCategories = useLiveQuery(() => {
+    if (!currentPlaylistId) return [];
+    return db.liveCategories.where("playlistId").equals(currentPlaylistId).toArray();
+  }, [currentPlaylistId]) || [];
 
-  const liveStreams =
-    useLiveQuery(
-      () =>
-        currentPlaylistId
-          ? db.liveStreams
-              .where("playlistId")
-              .equals(currentPlaylistId)
-              .toArray()
-          : Promise.resolve([]),
-      [currentPlaylistId],
-    ) || [];
+  const liveStreams = useLiveQuery(() => {
+    if (!currentPlaylistId) return [];
+    const streams = db.liveStreams.where("playlistId").equals(currentPlaylistId).toArray();
+    streams.then((data) => {
+      console.log("📺 Live streams loaded from DB:", {
+        count: data.length,
+        playlistId: currentPlaylistId,
+        sample_items: data.slice(0, 3).map((s) => ({
+          name: s.name,
+          id: s.id,
+          stream_url: s.stream_url,
+          stream_url_m3u8: s.stream_url_m3u8,
+          category_id: s.category_id,
+        })),
+      });
+    });
+    return streams;
+  }, [currentPlaylistId]) || [];
 
-  const movieCategories =
-    useLiveQuery(
-      () =>
-        currentPlaylistId
-          ? db.movieCategories
-              .where("playlistId")
-              .equals(currentPlaylistId)
-              .toArray()
-          : Promise.resolve([]),
-      [currentPlaylistId],
-    ) || [];
+  const movieCategories = useLiveQuery(() => {
+    if (!currentPlaylistId) return [];
+    return db.movieCategories.where("playlistId").equals(currentPlaylistId).toArray();
+  }, [currentPlaylistId]) || [];
 
-  const movies =
-    useLiveQuery(
-      () =>
-        currentPlaylistId
-          ? db.movies.where("playlistId").equals(currentPlaylistId).toArray()
-          : Promise.resolve([]),
-      [currentPlaylistId],
-    ) || [];
+  const movies = useLiveQuery(() => {
+    if (!currentPlaylistId) return [];
+    return db.movies.where("playlistId").equals(currentPlaylistId).toArray();
+  }, [currentPlaylistId]) || [];
 
-  const seriesCategories =
-    useLiveQuery(
-      () =>
-        currentPlaylistId
-          ? db.seriesCategories
-              .where("playlistId")
-              .equals(currentPlaylistId)
-              .toArray()
-          : Promise.resolve([]),
-      [currentPlaylistId],
-    ) || [];
+  const seriesCategories = useLiveQuery(() => {
+    if (!currentPlaylistId) return [];
+    return db.seriesCategories.where("playlistId").equals(currentPlaylistId).toArray();
+  }, [currentPlaylistId]) || [];
 
-  const series =
-    useLiveQuery(
-      () =>
-        currentPlaylistId
-          ? db.series.where("playlistId").equals(currentPlaylistId).toArray()
-          : Promise.resolve([]),
-      [currentPlaylistId],
-    ) || [];
+  const series = useLiveQuery(() => {
+    if (!currentPlaylistId) return [];
+    return db.series.where("playlistId").equals(currentPlaylistId).toArray();
+  }, [currentPlaylistId]) || [];
 
   /**
    * Data Fetching Logic (Xtream)
@@ -212,15 +192,28 @@ export function IptvProvider({ children }: { children: React.ReactNode }) {
           }
 
           if (liveItems.data && Array.isArray(liveItems.data)) {
+            console.log("📺 Processing live streams:", liveItems.data.length, "items");
             await db.liveStreams.bulkAdd(
-              liveItems.data.map((i: any) => ({
-                id: `${playlistId}-live-${i.stream_id}`,
-                name: i.name,
-                category_id: `${playlistId}-livecat-${i.category_id}`,
-                logo: i.stream_icon,
-                stream_url: `${baseUrl}/live/${username}/${password}/${i.stream_id}.ts`,
-                playlistId,
-              })),
+              liveItems.data.map((i: any) => {
+                const tsUrl = `${baseUrl}/live/${username}/${password}/${i.stream_id}.ts`;
+                const m3u8Url = `${baseUrl}/live/${username}/${password}/${i.stream_id}.m3u8`;
+                console.log("📺 Live stream URL:", {
+                  name: i.name,
+                  stream_id: i.stream_id,
+                  ts_url: tsUrl,
+                  m3u8_url: m3u8Url,
+                });
+                return {
+                  id: `${playlistId}-live-${i.stream_id}`,
+                  name: i.name,
+                  category_id: `${playlistId}-livecat-${i.category_id}`,
+                  logo: i.stream_icon,
+                  stream_url: tsUrl,
+                  stream_url_m3u8: m3u8Url,
+                  original_id: i.stream_id,
+                  playlistId,
+                };
+              }),
             );
           }
 
